@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VOLTA LAB — Laboratorium Imersif Elektronika Dasar</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--tx:#0f172a;--mut:#64748b;--ac:#0284c7;--ok:#16a34a;--bad:#dc2626;--bd:#dbe3ee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#131c2e;--tx:#e6edf7;--mut:#94a3b8;--ac:#38bdf8;--bd:#24304a}}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#131c2e;--tx:#e6edf7;--mut:#94a3b8;--ac:#38bdf8;--bd:#24304a}
+*{box-sizing:border-box}html{color-scheme:light dark}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:1.6rem}header p{margin:4px 0 0;color:var(--mut)}
+main{max-width:1100px;margin:auto;padding:8px 16px 32px;display:grid;gap:16px;grid-template-columns:1.2fr 1fr}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+#sceneBox{height:min(62vh,480px);padding:0;overflow:hidden;position:relative}
+a-scene{width:100%;height:100%}
+.hint{position:absolute;left:10px;bottom:8px;font-size:.78rem;color:#fff;background:#0009;padding:3px 8px;border-radius:8px;pointer-events:none;z-index:5}
+.bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:10px}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}button.done::after{content:" ✓";color:var(--ok)}button.on.done::after{color:#fff}
+button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.read{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:8px 0}
+.read div{border:1px solid var(--bd);border-radius:10px;padding:6px 10px}.read b{display:block;font-size:1.15rem}
+.read span{color:var(--mut);font-size:.8rem}
+#fb{min-height:48px;border-left:4px solid var(--ac);padding:6px 10px;background:color-mix(in srgb,var(--ac) 10%,transparent);border-radius:6px;white-space:pre-wrap}
+textarea{width:100%;min-height:90px;font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px}
+small{color:var(--mut)}code{background:var(--bg);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+<h1>⚡ VOLTA LAB</h1>
+<p>Laboratorium imersif Elektronika Dasar: VR 3D, AR ponsel, dan mentor GenAI. Estimasi 15–20 menit.</p>
+</header>
+<main>
+<section class="card" id="sceneBox" aria-label="Laboratorium 3D">
+<div id="cv" style="width:100%;height:100%;touch-action:none"></div>
+<div class="hint">Klik 🔋 baterai, resistor R1/R2, dan saklar biru. Seret untuk memutar, scroll untuk zoom. Tombol AR muncul jika ponsel mendukung.</div>
+</section>
+
+<section class="card">
+<div class="bar"><i id="pg"></i></div>
+<div class="tabs" id="tabs"></div>
+<h3 id="mt" style="margin:4px 0"></h3>
+<p id="md" style="margin:0 0 6px"></p>
+<div class="read">
+<div><span>Tegangan sumber</span><b id="rV"></b></div><div><span>R1 / R2</span><b id="rR"></b></div>
+<div><span id="rl3"></span><b id="rA"></b></div><div><span id="rl4"></span><b id="rB"></b></div>
+</div>
+<div class="row" id="acts">
+<button class="pri" id="chk">Periksa jawaban</button>
+<button id="gen">🤖 Variasi soal (GenAI)</button>
+</div>
+<div id="fb">Mulai dengan mengklik objek di laboratorium 3D.</div>
+<div id="refl" hidden>
+<textarea id="ta" placeholder="Jelaskan dengan kata Anda: mengapa LED harus diberi resistor, dan apa yang terjadi pada arus saat R diperbesar?"></textarea>
+<div class="row"><button class="pri" id="rb">Nilai penjelasan saya</button></div>
+</div>
+<small id="src">Mode soal: bawaan</small>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const RL=[100,220,330,470,1000,2200,4700],VL=[3,5,9,12];
+const S={v:1,a:1,b:1,par:false},DONE=[false,false,false,false];
+let M=0;
+const C={vf:2,imax:20,t2:132,t3:2.5};
+const $=i=>document.getElementById(i);
+const fmtR=r=>r>=1000?(r/1000)+" kΩ":r+" Ω";
+const MS=[
+{t:"Misi 1 · Hukum Ohm & LED",d:()=>"LED merah (tegangan maju "+C.vf+" V) aman bila arus "+Math.round(C.imax*.4)+"–"+C.imax+" mA. Pilih tegangan sumber (baterai) dan R1 agar LED menyala aman. R1 dipasang seri dengan LED.",l:["Arus LED","Status"]},
+{t:"Misi 2 · Seri & Paralel",d:()=>"Atur R1, R2, dan saklar biru (seri/paralel) sehingga hambatan total mendekati "+C.t2+" Ω (toleransi 2%).",l:["Hambatan total","Konfigurasi"]},
+{t:"Misi 3 · Pembagi Tegangan",d:()=>"R1 dan R2 membentuk pembagi tegangan seri. Atur sumber, R1, dan R2 agar Vout (jatuh tegangan pada R2) mendekati "+C.t3+" V (toleransi 0,15 V).",l:["Vout pada R2","Perbandingan R2/(R1+R2)"]},
+{t:"Misi 4 · Refleksi dengan Mentor AI",d:()=>"Jelaskan konsep dengan kata Anda sendiri. Mentor AI memberi umpan balik berdasarkan rubrik.",l:["Misi selesai","Kriteria"]}];
+function calc(){const V=VL[S.v],R1=RL[S.a],R2=RL[S.b];
+const Rt=S.par?R1*R2/(R1+R2):R1+R2,I=V>C.vf?(V-C.vf)/R1*1000:0,Vo=V*R2/(R1+R2);return{V,R1,R2,Rt,I,Vo}}
+function ev(){const c=calc();let ok=false,s="";
+if(M==0){ok=c.I>=C.imax*.4&&c.I<=C.imax;s=c.I>C.imax*1.25?"LED rusak!":ok?"Aman":c.I<C.imax*.4?"Redup":"Terlalu terang"}
+if(M==1){ok=Math.abs(c.Rt-C.t2)/C.t2<.02}
+if(M==2){ok=Math.abs(c.Vo-C.t3)<.15}
+return{c,ok,s}}
+function feasible(){for(let v=0;v<4;v++)for(let a=0;a<7;a++)for(let b=0;b<7;b++)for(const p of[false,true]){const o={v,a,b,par:p},bk=Object.assign({},S),m=M;Object.assign(S,o);let r1;
+M=0;r1=ev().ok;const r2=(()=>{M=1;return ev().ok})(),r3=(()=>{M=2;return ev().ok})();Object.assign(S,bk);M=m;if(r1||r2||r3){}}
+return true}
+function ok3(cfg){// cek keterjangkauan tiap misi
+const o={m1:false,m2:false,m3:false};
+for(let v=0;v<4;v++)for(let a=0;a<7;a++){const V=VL[v],R1=RL[a],I=V>cfg.vf?(V-cfg.vf)/R1*1000:0;if(I>=cfg.imax*.4&&I<=cfg.imax)o.m1=true;
+for(let b=0;b<7;b++){const R2=RL[b],p=R1*R2/(R1+R2),s=R1+R2;if(Math.abs(p-cfg.t2)/cfg.t2<.02||Math.abs(s-cfg.t2)/cfg.t2<.02)o.m2=true;if(Math.abs(V*R2/(R1+R2)-cfg.t3)<.15)o.m3=true}}
+return o.m1&&o.m2&&o.m3}
+function offlineVar(){for(let i=0;i<200;i++){const n={vf:[1.8,2,2.2,3][Math.floor(Math.random()*4)],imax:[10,15,20][Math.floor(Math.random()*3)],t2:Math.round(RL[Math.floor(Math.random()*7)]*RL[Math.floor(Math.random()*7)]/(RL[Math.floor(Math.random()*7)]+RL[Math.floor(Math.random()*7)])),t3:[1.5,2.5,3,4,6][Math.floor(Math.random()*5)]};if(ok3(n))return n}return null}
+function render(){const{c,ok,s}=ev();
+upd3d(c,M==0?Math.min(c.I/C.imax,1.4):0,M==0&&c.I>C.imax*1.25);
+$("rV").textContent=c.V+" V";$("rR").textContent=fmtR(c.R1)+" / "+fmtR(c.R2);
+$("rl3").textContent=MS[M].l[0];$("rl4").textContent=MS[M].l[1];
+if(M==0){$("rA").textContent=c.I.toFixed(1)+" mA";$("rB").textContent=s}
+if(M==1){$("rA").textContent=c.Rt.toFixed(1)+" Ω";$("rB").textContent=S.par?"Paralel":"Seri"}
+if(M==2){$("rA").textContent=c.Vo.toFixed(2)+" V";$("rB").textContent=(c.R2/(c.R1+c.R2)).toFixed(2)}
+if(M==3){$("rA").textContent=DONE.slice(0,3).filter(Boolean).length+"/3";$("rB").textContent="Konsep, rumus, penalaran"}
+$("pg").style.width=(DONE.filter(Boolean).length*25)+"%";
+document.querySelectorAll("#tabs button").forEach((b,i)=>{b.className=(i==M?"on ":"")+(DONE[i]?"done":"")})}
+function go(i){M=i;$("mt").textContent=MS[i].t;$("md").textContent=MS[i].d();$("refl").hidden=i!=3;$("acts").hidden=i==3;
+$("fb").textContent=i==3?"Tulis penjelasan Anda lalu minta penilaian.":"Klik objek di 3D, lalu tekan Periksa jawaban.";render()}
+function bump(k,n){S[k]=(S[k]+1)%n;render()}
+$("tabs").innerHTML="";MS.forEach((m,i)=>{const b=document.createElement("button");b.textContent="Misi "+(i+1);b.onclick=()=>go(i);$("tabs").appendChild(b)});
+$("chk").onclick=()=>{const{c,ok,s}=ev();let t;
+if(ok){DONE[M]=true;t="Benar. "+(M==0?"Rumus: I = (Vs − Vf) / R = ("+c.V+" − "+C.vf+") / "+c.R1+" = "+c.I.toFixed(1)+" mA.":M==1?(S.par?"Paralel: R = R1·R2/(R1+R2).":"Seri: R = R1 + R2.")+" Hasil "+c.Rt.toFixed(1)+" Ω.":"Vout = Vs · R2/(R1+R2) = "+c.Vo.toFixed(2)+" V.")}
+else t="Belum tepat. "+(M==0?(c.I<C.imax*.4?"Arus terlalu kecil: kecilkan R1 atau naikkan tegangan.":"Arus terlalu besar: perbesar R1 atau turunkan tegangan.")+" Ingat I = (Vs − Vf) / R.":M==1?"Hambatan total Anda "+c.Rt.toFixed(1)+" Ω. Seri menjumlah, paralel selalu lebih kecil dari R terkecil.":"Vout Anda "+c.Vo.toFixed(2)+" V. Vout makin besar bila R2 makin besar dibanding R1.");
+$("fb").textContent=t;render()};
+$("gen").onclick=async()=>{const b=$("gen");b.disabled=true;b.textContent="Membuat…";let n=null,src="bawaan (generator acak)";
+try{const sm=await claude.use("sample");if(sm){const r=await sm.json("Anda pembuat soal Elektronika Dasar untuk mahasiswa. Buat variasi parameter soal baru. Balas HANYA JSON: {\"vf\":angka antara 1.8 dan 3.2,\"imax\":salah satu 10,15,20,\"t2\":hambatan target ohm 40-2500,\"t3\":tegangan target 1-8}. Acak, jangan sama dengan "+JSON.stringify(C),{cache:false});
+if(r&&ok3(r)){n={vf:+r.vf,imax:+r.imax,t2:+r.t2,t3:+r.t3};src="dibuat GenAI (Claude), divalidasi agar dapat diselesaikan"}}}catch(e){}
+if(!n){n=offlineVar()}Object.assign(C,n);$("src").textContent="Mode soal: "+src;DONE[0]=DONE[1]=DONE[2]=false;
+b.disabled=false;b.textContent="🤖 Variasi soal (GenAI)";go(M);$("fb").textContent="Soal baru dibuat! Parameter berubah, coba selesaikan lagi."};
+$("rb").onclick=async()=>{const t=$("ta").value.trim();if(t.length<20){$("fb").textContent="Tulis minimal 2–3 kalimat dulu.";return}
+$("rb").disabled=true;$("fb").textContent="Mentor AI menilai…";let out=null;
+try{const sm=await claude.use("sample");if(sm){const r=await sm("Anda dosen Elektronika Dasar yang sokratik. Nilai penjelasan mahasiswa dengan rubrik (1) peran resistor pembatas arus, (2) hubungan I=V/R, (3) penalaran sebab-akibat. Beri skor 0-100, apa yang sudah benar, satu miskonsepsi bila ada, dan satu pertanyaan pemantik. Maksimal 90 kata, bahasa Indonesia.\n\nPenjelasan mahasiswa: "+t,{cache:false});out=r.text}}catch(e){}
+if(!out){const k=/arus/i.test(t),r=/resistor|hambatan/i.test(t),o=/ohm|V\s*\/\s*R|v=ir/i.test(t);out="Umpan balik bawaan: "+[k?"konsep arus disebut":"sebutkan peran arus",r?"resistor disebut":"sebutkan peran resistor",o?"hukum Ohm disebut":"kaitkan dengan I = V/R"].join("; ")+"."}
+$("fb").textContent=out;DONE[3]=true;$("rb").disabled=false;render()};
+let T=null;
+function mkLab(txt){const c=document.createElement("canvas");c.width=256;c.height=64;const t=new THREE.CanvasTexture(c),sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));sp.scale.set(1.3,.33,1);
+sp.userData.set=v=>{const x=c.getContext("2d");x.clearRect(0,0,256,64);x.fillStyle="#fff";x.font="bold 30px sans-serif";x.textAlign="center";x.fillText(v,128,42);t.needsUpdate=true};sp.userData.set(txt);return sp}
+function upd3d(c,lit,burn){if(!T)return;T.lb.v.userData.set(c.V+" V");T.lb.a.userData.set("R1 "+fmtR(c.R1));T.lb.b.userData.set("R2 "+fmtR(c.R2));T.lb.p.userData.set(S.par?"PARALEL":"SERI");
+T.led.material.color.set(burn?0x333333:0xef4444);T.led.material.emissive.set(burn?0x000000:0xef4444);T.led.material.emissiveIntensity=burn?0:lit*1.2;T.pl.intensity=burn?0:lit*1.5}
+function init3d(){const box=$("cv");let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){box.textContent="WebGL tidak tersedia di perangkat ini.";return}
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x0b1424);const cam=new THREE.PerspectiveCamera(50,1,.1,50);
+box.appendChild(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
+sc.add(new THREE.AmbientLight(0xffffff,.7));const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(2,4,3);sc.add(dl);
+const G=new THREE.Group();sc.add(G);const M_=(c)=>new THREE.MeshStandardMaterial({color:c});
+const add=(g,c,x,y,z)=>{const m=new THREE.Mesh(g,M_(c));m.position.set(x,y,z);G.add(m);return m};
+add(new THREE.BoxGeometry(8,.1,5),0x16233a,0,-.05,0);add(new THREE.BoxGeometry(4.6,.1,1.8),0x243b5c,.1,.3,0);
+const bat=add(new THREE.CylinderGeometry(.22,.22,.6,24),0xf59e0b,-1.6,.65,0),r1=add(new THREE.BoxGeometry(.7,.22,.22),0xd4a373,-.5,.46,0),r2=add(new THREE.BoxGeometry(.7,.22,.22),0xa3b18a,.7,.46,0),sw=add(new THREE.BoxGeometry(.5,.15,.3),0x38bdf8,.1,.42,.7);
+[[-.65,0x7c2d12],[-.35,0x111827]].forEach(a=>add(new THREE.BoxGeometry(.06,.24,.24),a[1],a[0],.46,0));[[.55,0x7c2d12],[.85,0x111827]].forEach(a=>add(new THREE.BoxGeometry(.06,.24,.24),a[1],a[0],.46,0));
+add(new THREE.BoxGeometry(3.8,.03,.03),0x94a3b8,.15,.36,-.3);
+const led=new THREE.Mesh(new THREE.SphereGeometry(.2,24,16),new THREE.MeshStandardMaterial({color:0xef4444,emissive:0xef4444,emissiveIntensity:0}));led.position.set(1.9,.55,0);G.add(led);
+const pl=new THREE.PointLight(0xef4444,0,4);pl.position.set(1.9,.8,.2);G.add(pl);
+const lb={v:mkLab(""),a:mkLab(""),b:mkLab(""),p:mkLab("")};const lp={v:[-1.6,1.25,0],a:[-.5,.95,0],b:[.7,.95,0],p:[.1,.85,.7]};for(const k in lb){lb[k].position.set(...lp[k]);G.add(lb[k])}
+const ld=mkLab("LED");ld.position.set(1.9,1.05,0);G.add(ld);
+T={led,pl,lb};const hit={v:bat,a:r1,b:r2,p:sw},act={v:()=>bump("v",4),a:()=>bump("a",7),b:()=>bump("b",7),p:()=>{S.par=!S.par;render()}};
+const rc=new THREE.Raycaster(),tg=new THREE.Vector3(0,.5,0);let th=0,ph=1.15,di=5.8;
+function pick(){const h=rc.intersectObjects(Object.values(hit));if(h.length)for(const k in hit)if(hit[k]===h[0].object)act[k]()}
+function ptr(e){const b=r.domElement.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1),cam)}
+let dn=null,mv=0;const cv=r.domElement;
+cv.addEventListener("pointerdown",e=>{dn=[e.clientX,e.clientY];mv=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener("pointermove",e=>{if(!dn)return;const dx=e.clientX-dn[0],dy=e.clientY-dn[1];mv+=Math.abs(dx)+Math.abs(dy);th-=dx*.007;ph=Math.max(.3,Math.min(1.5,ph-dy*.007));dn=[e.clientX,e.clientY]});
+cv.addEventListener("pointerup",e=>{dn=null;if(mv<6){ptr(e);pick()}});
+cv.addEventListener("wheel",e=>{e.preventDefault();di=Math.max(2.5,Math.min(9,di+e.deltaY*.005))},{passive:false});
+function rs(){const w=box.clientWidth,h=box.clientHeight;r.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(rs).observe(box);rs();
+r.setAnimationLoop(()=>{if(!r.xr.isPresenting){cam.position.set(tg.x+di*Math.sin(ph)*Math.sin(th),tg.y+di*Math.cos(ph),tg.z+di*Math.sin(ph)*Math.cos(th));cam.lookAt(tg)}r.render(sc,cam)});
+if(navigator.xr&&navigator.xr.isSessionSupported){navigator.xr.isSessionSupported("immersive-ar").then(ok=>{if(!ok)return;const b=document.createElement("button");b.textContent="📱 Mode AR";b.className="pri";b.style.cssText="position:absolute;top:10px;right:10px;z-index:5";$("sceneBox").appendChild(b);
+const ct=r.xr.getController(0);sc.add(ct);ct.addEventListener("select",()=>{const m=new THREE.Matrix4().extractRotation(ct.matrixWorld);rc.ray.origin.setFromMatrixPosition(ct.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(m);pick()});
+b.onclick=async()=>{try{const ss=await navigator.xr.requestSession("immersive-ar",{optionalFeatures:["local-floor"]});r.xr.enabled=true;r.xr.setReferenceSpaceType("local");await r.xr.setSession(ss);sc.background=null;G.position.set(0,-.4,-1.4);G.scale.setScalar(.35);
+ss.addEventListener("end",()=>{r.xr.enabled=false;sc.background=new THREE.Color(0x0b1424);G.position.set(0,0,0);G.scale.setScalar(1)})}catch(e){$("fb").textContent="AR tidak dapat dimulai di perangkat ini."}}}).catch(()=>{})}
+}
+init3d();
+go(0);
+</script>
+</body>
+</html>
